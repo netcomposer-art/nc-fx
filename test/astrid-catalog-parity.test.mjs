@@ -207,5 +207,5 @@ test('two of a kind and up to 8 slots: the engine holds them, each with its own 
   assert.equal(state.chain.length, 5);
   const fx = ncChain(state, 120, 8).fx;
   assert.deepEqual(fx.playing().length, 5);
-  assert.equal(catalogEntry('delay').dials.length, 9);
+  assert.equal(catalogEntry('delay').dials.length, 12);
 });

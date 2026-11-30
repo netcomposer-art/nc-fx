@@ -9,7 +9,7 @@ test('three effects in the fixed order with ASTRID\'s dials and ranges', () => {
     drive: [['drive_db', 0, 24, 0], ['output_db', -12, 12, 0], ['mix', 0, 100, 100],
       ['curve', 0, 1, 0], ['tone', 0, 100, 100], ['mod_drive', -100, 100, 0], ['mod_tone', -100, 100, 0]],
     delay: [['delay_beats', 0.125, 2, 0.75], ['feedback', 0, 90, 35], ['mix', 0, 100, 0],
-      ['tone', 0, 100, 100], ['low_cut', 0, 1000, 0], ['mode', 0, 1, 0], ['send', 0, 100, 100], ['mod_send', -100, 100, 0], ['beats_free', 0, 2, 0]],
+      ['tone', 0, 100, 100], ['low_cut', 0, 1000, 0], ['mode', 0, 1, 0], ['send', 0, 100, 100], ['mod_send', -100, 100, 0], ['beats_free', 0, 2, 0], ['pingpong', 0, 1, 0], ['offset', 0, 100, 0], ['width', 0, 200, 100]],
     plate: [['predelay', 0, 200, 0], ['size', 0, 100, 50], ['decay', 0, 100, 50], ['damping', 0, 100, 0], ['mix', 0, 100, 0]],
   };
   for (const e of EFFECTS) assert.deepEqual(e.dials.map((d) => [d.key, d.min, d.max, d.default]), want[e.type]);
@@ -59,7 +59,7 @@ test('every engine index is driven by exactly one dial', () => {
   for (const t of Object.keys(PARAM_INDEX)) for (const i of Object.values(PARAM_INDEX[t])) { assert.ok(!seen.has(i)); seen.add(i); }
   assert.equal(seen.size, FX_NPARAMS);
   assert.equal(NPARAMS, FX_NPARAMS);
-  const names = { drive: ['DRIVE_ON', 'DRIVE_DB', 'DRIVE_OUT_DB', 'DRIVE_MIX', 'DRIVE_CURVE', 'DRIVE_TONE', 'DRIVE_MOD', 'DRIVE_MOD_TONE'], delay: ['DELAY_ON', 'DELAY_BEATS', 'DELAY_FEEDBACK', 'DELAY_MIX', 'DELAY_TONE', 'DELAY_LOW_CUT', 'DELAY_MODE', 'DELAY_SEND', 'DELAY_MOD_SEND', 'DELAY_BEATS_FREE'], plate: ['PLATE_ON', 'PLATE_PREDELAY', 'PLATE_SIZE', 'PLATE_DECAY', 'PLATE_DAMPING', 'PLATE_MIX'] };
+  const names = { drive: ['DRIVE_ON', 'DRIVE_DB', 'DRIVE_OUT_DB', 'DRIVE_MIX', 'DRIVE_CURVE', 'DRIVE_TONE', 'DRIVE_MOD', 'DRIVE_MOD_TONE'], delay: ['DELAY_ON', 'DELAY_BEATS', 'DELAY_FEEDBACK', 'DELAY_MIX', 'DELAY_TONE', 'DELAY_LOW_CUT', 'DELAY_MODE', 'DELAY_SEND', 'DELAY_MOD_SEND', 'DELAY_BEATS_FREE', 'DELAY_PINGPONG', 'DELAY_OFFSET', 'DELAY_WIDTH'], plate: ['PLATE_ON', 'PLATE_PREDELAY', 'PLATE_SIZE', 'PLATE_DECAY', 'PLATE_DAMPING', 'PLATE_MIX'] };
   for (const t of Object.keys(names)) assert.deepEqual(Object.values(PARAM_INDEX[t]), names[t].map((n) => FX_PARAM[n]));
   const p = compile(defaultState());
   assert.equal(p.length, FX_NPARAMS);
@@ -111,7 +111,7 @@ test('migrate: ASTRID\'s saved hacks array (wet -> mix, absent = bypassed, other
   ];
   const { state, dropped } = migrate(astrid);
   assert.deepEqual(dropped, ['flanger']);
-  assert.deepEqual(state.chain[1], { id: 'delay', type: 'delay', bypass: false, dials: { delay_beats: 1.5, feedback: 50, mix: 40, tone: 100, low_cut: 0, mode: 0, send: 100, mod_send: 0, beats_free: 0 } });
+  assert.deepEqual(state.chain[1], { id: 'delay', type: 'delay', bypass: false, dials: { delay_beats: 1.5, feedback: 50, mix: 40, tone: 100, low_cut: 0, mode: 0, send: 100, mod_send: 0, beats_free: 0, pingpong: 0, offset: 0, width: 100 } });
   assert.equal(state.chain[0].bypass, true);
   assert.equal(state.chain[0].dials.drive_db, 6);
   assert.equal(state.chain[2].bypass, true); // no plate in the ASTRID chain: not playing

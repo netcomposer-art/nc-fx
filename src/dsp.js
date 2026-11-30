@@ -20,9 +20,10 @@ export var FX_PARAM = {
   DELAY_ON: 4, DELAY_BEATS: 5, DELAY_FEEDBACK: 6, DELAY_MIX: 7,
   PLATE_ON: 8, PLATE_PREDELAY: 9, PLATE_SIZE: 10, PLATE_DECAY: 11, PLATE_DAMPING: 12, PLATE_MIX: 13,
   DRIVE_CURVE: 14, DRIVE_TONE: 15, DRIVE_MOD: 16, DRIVE_MOD_TONE: 17,
-  DELAY_TONE: 18, DELAY_LOW_CUT: 19, DELAY_MODE: 20, DELAY_SEND: 21, DELAY_MOD_SEND: 22, DELAY_BEATS_FREE: 23
+  DELAY_TONE: 18, DELAY_LOW_CUT: 19, DELAY_MODE: 20, DELAY_SEND: 21, DELAY_MOD_SEND: 22, DELAY_BEATS_FREE: 23,
+  DELAY_PINGPONG: 24, DELAY_OFFSET: 25, DELAY_WIDTH: 26
 };
-export var FX_NPARAMS = 24;
+export var FX_NPARAMS = 27;
 /** Event kinds besides a parameter index. */
 export var EV_TEMPO = -1;
 export var EV_CLEAR = -2;
@@ -37,8 +38,8 @@ var NO_EVENT = -99; // empty staging slot
 export var HORIZON_S = 600; // events further ahead than this are refused
 export var MOD_GRID = 128; // block-rate updates (drive tone, delay filters) land on absolute frames that are multiples of this, like Bass's mod[0]
 // Fixed chain: which unit (0 drive, 1 delay, 2 plate) and which of its params each FX_PARAM index is.
-var FIX_UNIT = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1];
-var FIX_K = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 4, 5, 6, 7, 4, 5, 6, 7, 8, 9];
+var FIX_UNIT = [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 2, 2, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1];
+var FIX_K = [0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 4, 5, 6, 7, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 /**
  * The limiter stage (ncLimiter*: sample peak, stereo-linked, 1.5 ms lookahead, -1 dB ceiling, 50 ms release), after

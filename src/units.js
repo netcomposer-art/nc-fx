@@ -50,7 +50,7 @@ var PLATE_IG = [0.75, 0.75, 0.625, 0.625];
 export var UNIT = { drive: 0, delay: 1, plate: 2, eq: 3, compressor: 4, width: 5, flanger: 6, chorus: 7, phaser: 8, lowpass: 9, highpass: 10, bandpass: 11, hall: 12, ensemble: 13, gate: 14, crunch: 15 };
 export var UNIT_TYPES = ['drive', 'delay', 'plate', 'eq', 'compressor', 'width', 'flanger', 'chorus', 'phaser', 'lowpass', 'highpass', 'bandpass', 'hall', 'ensemble', 'gate', 'crunch'];
 /** Params per unit (k = 0 is the on flag). */
-export var UNIT_NPARAMS = [8, 10, 6, 14, 6, 3, 5, 5, 6, 2, 3, 4, 9, 7, 16, 4];
+export var UNIT_NPARAMS = [8, 13, 6, 14, 6, 3, 5, 5, 6, 2, 3, 4, 9, 7, 16, 4];
 
 /** ctl() ops. Results are small integers (1 = true), never doubles. */
 export var OP_NONE = 0, OP_CLEAR = 1, OP_FADE_BEGIN = 2, OP_FADE_WORK = 3, OP_FADE_DONE = 4, OP_FADE_IDLE = 5,
@@ -266,8 +266,10 @@ export function unitDelay(E) {
   // 0 w, 1 dlyS, 2 dlyT, 3 fbS, 4 fbT, 5 wetS, 6 wetT, 7 on, 8 onT, 9 beats, 10 clearPos, 11 sleep (0 awake, 1 clearing, 2 clear),
   // 12 beats_free (0 off), 13 modeS, 14 modeT (0 Insert, 1 Send), 15 sendS, 16 sendT, 17 send mod depth (this block),
   // 18 toneT (> 1 off), 19 toneS, 20 tone coef, 21 lowCutT (Hz, 0 off), 22 lowCutS, 23 low-cut coef, 24 lpL, 25 lpR, 26 hpL, 27 hpR,
-  // 28 send depth dial, 29 fade-clear position, 30 retarget scratch
-  var DL = new Float64Array(31);
+  // 28 send depth dial, 29 fade-clear position, 30 retarget scratch,
+  // 31 ping-pong (0 off, 1 on), 32 offset (0-1 of a 1/32 note), 33 offset now (samples), 34 its target, 35 width now,
+  // 36 width target (0-2, 1 = as the taps are). At 0 / 0 / 1 the delay runs its earlier code, sample for sample.
+  var DL = new Float64Array(37);
   var DT = new Float64Array(2); // the delay taps on their way through delayFilters()
   var modBuf = null;
   function init() {
@@ -275,6 +277,7 @@ export function unitDelay(E) {
     DL[1] = 0.75 * sr; DL[2] = 0.75 * sr; DL[3] = 0.35; DL[4] = 0.35; DL[9] = 0.75;
     DL[15] = 1; DL[16] = 1; DL[18] = 100 / 99; DL[19] = 1;
     DL[20] = 1 - Math.exp((-TWOPI * 12800) / sr); // tone coef at toneS = 1 (delayCoefs(), before it is defined)
+    DL[35] = 1; DL[36] = 1;
   }
   init();
   // Delay tone / low cut (Bass's FxChainDsp.delay laws and order of operations): LP at 800 Hz * 2^(4t), HP at the cut in Hz.
@@ -299,6 +302,16 @@ export function unitDelay(E) {
     if (snap === -1) { DL[30] = smp; return; }
     DL[2] = smp;
     if (snap) DL[1] = smp;
+    offsetTarget(snap);
+  }
+  /** The right side's extra time in samples (a share of a 1/32 note at the tempo), kept inside the line. */
+  function offsetTarget(snap) {
+    var bpm = E.T[0];
+    var o = DL[32] > 0 ? DL[32] * 0.125 * 60 / (bpm > 0 ? bpm : 120) * sr : 0;
+    if (o > dn - 8 - DL[2]) o = dn - 8 - DL[2];
+    if (!(o > 0)) o = 0;
+    DL[34] = o;
+    if (snap) DL[33] = o;
   }
   function set(k, snap) {
     var x;
@@ -314,6 +327,10 @@ export function unitDelay(E) {
       case 8: if (!(E.V[1] = -1, E.V[2] = 1, take(E))) return false; DL[28] = E.V[0]; return true;
       // beats_free: 0 = off (the select's beats play); otherwise 0.125-2 beats, through the same retarget and glide.
       case 9: if (!(E.V[1] = 0, E.V[2] = 2, take(E))) return false; x = E.V[0]; DL[12] = x > 0 ? (x < 0.125 ? 0.125 : x) : 0; retarget(snap); return true;
+      case 10: if (!(E.V[1] = 0, E.V[2] = 1, take(E))) return false; x = E.V[0] >= 0.5 ? 1 : 0; E.V[0] = x; DL[31] = x; return true;
+      case 11: if (!(E.V[1] = 0, E.V[2] = 1, take(E))) return false; DL[32] = E.V[0]; offsetTarget(snap); return true;
+      // width: the change from as-is (-1 ... +1; 0 = the taps as they are, an older program's value).
+      case 12: if (!(E.V[1] = -1, E.V[2] = 1, take(E))) return false; x = 1 + E.V[0]; DL[36] = x; if (snap) DL[35] = x; return true;
     }
     return false;
   }
@@ -351,7 +368,7 @@ export function unitDelay(E) {
         if (DL[21] === 0 && DL[22] < 0.01) DL[22] = 0;
         delayCoefs();
         return 1;
-      case 11: settle(DL, 1); settle(DL, 3); settle(DL, 5); settle(DL, 7); settle(DL, 13); settle(DL, 15); return 1;
+      case 11: settle(DL, 1); settle(DL, 3); settle(DL, 5); settle(DL, 7); settle(DL, 13); settle(DL, 15); settle(DL, 33); settle(DL, 35); return 1;
     }
     return 0;
   }
@@ -379,6 +396,13 @@ export function unitDelay(E) {
       amt += DL[17] * cv; amt = amt < 0 ? 0 : amt > 1 ? 1 : amt;
     }
     var filt = filtersOn();
+    // Left-right (2026-11-30): offset glides with the time, width with the levels; ping-pong switches.
+    var off = DL[33];
+    if (off !== DL[34]) { off += (DL[34] - off) * ks; if (off - DL[34] < 1e-6 && off - DL[34] > -1e-6) off = DL[34]; DL[33] = off; }
+    var wd = DL[35];
+    if (wd !== DL[36]) { wd += (DL[36] - wd) * kf; if (wd - DL[36] < 1e-9 && wd - DL[36] > -1e-9) wd = DL[36]; DL[35] = wd; }
+    var pp = DL[31];
+    var eL, eR, md;
     if (ms === 1) {
       // Send (Bass's FxChainDsp.delay, operation for operation, so Bass states render bit-exact): fractional read at
       // wp - d, tone LP and low-cut HP on the tap inside the loop, line = x * send + wet * fb, out = x + mix * wet.
@@ -388,13 +412,27 @@ export function unitDelay(E) {
       if (rp < 0) rp += dn;
       var j0 = rp | 0, fr = rp - j0, j1 = j0 + 1 >= dn ? 0 : j0 + 1;
       dL = (dBufL[j0] + (dBufL[j1] - dBufL[j0]) * fr) * tg;
-      dR = (dBufR[j0] + (dBufR[j1] - dBufR[j0]) * fr) * tg;
+      if (off === 0) dR = (dBufR[j0] + (dBufR[j1] - dBufR[j0]) * fr) * tg;
+      else {
+        rp = w - d - off;
+        while (rp < 0) rp += dn;
+        j0 = rp | 0; fr = rp - j0; j1 = j0 + 1 >= dn ? 0 : j0 + 1;
+        dR = (dBufR[j0] + (dBufR[j1] - dBufR[j0]) * fr) * tg;
+      }
       if (filt) { DT[0] = dL; DT[1] = dR; delayFilters(); dL = DT[0]; dR = DT[1]; } // through DT: no double crosses a call
       // The line is float32 (as Bass's); no 1e-15 flush here, the float32 store ends a tail at its own floor.
-      dBufL[w] = xL * tg * amt + dL * fb;
-      dBufR[w] = xR * tg * amt + dR * fb;
+      if (pp === 0) {
+        dBufL[w] = xL * tg * amt + dL * fb;
+        dBufR[w] = xR * tg * amt + dR * fb;
+      } else {
+        // Ping-pong: the input (both sides) into the left line; each line feeds the other.
+        dBufL[w] = (xL + xR) * 0.5 * tg * amt + dR * fb;
+        dBufR[w] = dL * fb;
+      }
+      eL = dL; eR = dR;
+      if (wd !== 1) { md = (dL + dR) * 0.5; eL = md + (dL - md) * wd; eR = md + (dR - md) * wd; }
       var m = DL[5];
-      oL = Math.fround(xL + dL * m); oR = Math.fround(xR + dR * m); // Bass's output buffer is float32
+      oL = Math.fround(xL + eL * m); oR = Math.fround(xR + eR * m); // Bass's output buffer is float32
     } else {
       // Insert (ASTRID): equal-power wet/dry. With tone/low cut off, send 100 and no send mod this is the 0.1.0 code.
       var ago = DL[1];
@@ -407,17 +445,29 @@ export function unitDelay(E) {
       if (aL < 0) aL += dn;
       var bL = aL === 0 ? dn - 1 : aL - 1;
       dL = (dBufL[aL] * (1 - f) + dBufL[bL] * f) * tg;
-      dR = (dBufR[aL] * (1 - f) + dBufR[bL] * f) * tg;
+      if (off === 0) dR = (dBufR[aL] * (1 - f) + dBufR[bL] * f) * tg;
+      else {
+        var agoR = ago + off;
+        var r0 = Math.floor(agoR), fR = agoR - r0;
+        if (r0 > max) { r0 = max; fR = 0; }
+        var aR = (w - r0) % dn;
+        if (aR < 0) aR += dn;
+        var bR = aR === 0 ? dn - 1 : aR - 1;
+        dR = (dBufR[aR] * (1 - fR) + dBufR[bR] * fR) * tg;
+      }
       if (filt) { DT[0] = dL; DT[1] = dR; delayFilters(); dL = DT[0]; dR = DT[1]; } // through DT: no double crosses a call
       var wl, wr;
-      if (amt === 1) { wl = xL * tg + fb * dL; wr = xR * tg + fb * dR; } else { wl = xL * tg * amt + fb * dL; wr = xR * tg * amt + fb * dR; }
+      if (pp !== 0) { wl = (xL + xR) * 0.5 * tg * amt + fb * dR; wr = fb * dL; } // ping-pong: in on the left, crossed
+      else if (amt === 1) { wl = xL * tg + fb * dL; wr = xR * tg + fb * dR; } else { wl = xL * tg * amt + fb * dL; wr = xR * tg * amt + fb * dR; }
       dBufL[w] = (wl > -1e-15 && wl < 1e-15) ? 0 : wl;
       dBufR[w] = (wr > -1e-15 && wr < 1e-15) ? 0 : wr;
+      eL = dL; eR = dR;
+      if (wd !== 1) { md = (dL + dR) * 0.5; eL = md + (dL - md) * wd; eR = md + (dR - md) * wd; }
       var wet = DL[5];
       var dg = Math.cos(wet * HALFPI), wg = Math.sin(wet * HALFPI);
-      oL = dg * xL + wg * dL; oR = dg * xR + wg * dR;
+      oL = dg * xL + wg * eL; oR = dg * xR + wg * eR;
       if (ms !== 0) { // switching mode: a 20 ms crossfade to (or from) Send's x + mix * wet
-        oL += ms * (xL + dL * wet - oL); oR += ms * (xR + dR * wet - oR);
+        oL += ms * (xL + eL * wet - oL); oR += ms * (xR + eR * wet - oR);
       }
     }
     w++;

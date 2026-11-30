@@ -11,7 +11,7 @@
 //
 // A dial: { key, label, min, max, default, step (null for option dials), k (its engine param: src/units.js),
 //   unit, options?, more?, dsp?, format, ... }.
-//   dsp    how the dial becomes the engine value: absent = as is; { div: n } = value / n; { law } = law(value).
+//   dsp    how the dial becomes the engine value: absent = as is; { div: n } = value / n (+ add, if given); { law } = law(value).
 //   law    { pow: [a, b], div } = a * b^(v / div), or { exp2: [a, m], div } = a * 2^(m * v / div); then
 //          { round: true } = Math.round, or { fixed: n } = +x.toFixed(n); { zeroNull: true }: v <= 0 gives null.
 //   format the readout (formatDial() renders it; hosts may too): { fmt, ... } with fmt one of
@@ -19,7 +19,8 @@
 //          fixed (((v / div) + add).toFixed(digits) + suffix), hz (law(v) in Hz; astrid: kHz above 1000 as hacks.ts
 //          fmtHz; zero: text when the law gives null or v is 0; off: text at or above `offAt`), q ('Q ' + law
 //          to 1 decimal), khz (law(v) in kHz to 1 decimal: '26.0 kHz'), ratio (law to 1 decimal + ':1'), rate (hacks.ts fmtRate), balance, option (the option's
-//          label), stages (v + ' stages'), tempoMs (the delay time in ms at the tempo), freeBeats (beats_free).
+//          label), stages (v + ' stages'), tempoMs (the delay time in ms at the tempo), freeBeats (beats_free), offsetMs (the delay's
+//          offset: 'off', or the right side's extra time at the tempo, 'right +16 ms').
 
 var NOTES = [[0.125, '1/32'], [0.25, '1/16'], [0.5, '1/8'], [0.75, '1/8 dotted'], [1, '1/4'], [1.5, '1/4 dotted'], [2, '1/2']];
 /** ASTRID's delay notes (hacks.ts NOTES): nc-fx adds 1/32. */
@@ -75,7 +76,15 @@ export var CATALOG = [
     d('send', 'Send', 0, 100, 100, 7, PCT, { dsp: C100, unit: '%', more: true }),
     d('mod_send', 'Accent → send', -100, 100, 0, 8, SPCT, { dsp: C100, unit: '%', more: true }),
     // beats_free: 0 = off (the Timing select plays); otherwise any 0.125-2 beats, kept exactly (Bass's division).
-    d('beats_free', 'Free time', 0, 2, 0, 9, { fmt: 'freeBeats' }, { step: 0.001, exact: true, minOn: 0.125, unit: 'beats', tempoSynced: true, more: true })] },
+    d('beats_free', 'Free time', 0, 2, 0, 9, { fmt: 'freeBeats' }, { step: 0.001, exact: true, minOn: 0.125, unit: 'beats', tempoSynced: true, more: true }),
+    // Left-right (Peter, 2026-11-30, mockup approved "Approved - go"). Defaults are the delay as it was, bit for bit.
+    // pingpong: the echoes bounce left -> right -> left (the input summed to the left line, the lines feeding each
+    // other). offset: the right side's echoes come later, 0-100 % of a 1/32 note at the tempo. width: the echoes from
+    // centred (0) through as they are (100) to extra wide (200); the dry sound is not touched.
+    d('pingpong', 'Ping-pong', 0, 1, 0, 10, { fmt: 'option' }, { step: null, options: opts([[0, 'Off'], [1, 'On']]), more: true }),
+    d('offset', 'Offset', 0, 100, 0, 11, { fmt: 'offsetMs' }, { dsp: C100, unit: '%', tempoSynced: true, more: true }),
+    // width's engine value is the change from 100 % (-1 ... +1), so 0, an older program's missing value, is as it was.
+    d('width', 'Width', 0, 200, 100, 12, PCT, { dsp: { div: 100, add: -1 }, unit: '%', more: true })] },
   { type: 'plate', label: 'Reverb', fixed: true, dials: [
     d('predelay', 'Pre-delay', 0, 200, 0, 1, MS, { dsp: { div: 1000 }, unit: 'ms' }),
     d('size', 'Size', 0, 100, 50, 2, { fmt: 'fixed', div: 100, add: 0.5, digits: 2, suffix: '×' }, { dsp: C100, unit: '%' }),
@@ -229,7 +238,7 @@ export function lawValue(law, v) {
 export function dialDsp(dial, v) {
   var s = dial.dsp;
   if (!s) return v;
-  if (s.div) return v / s.div;
+  if (s.div) return s.add ? v / s.div + s.add : v / s.div;
   var x = lawValue(s.law, v);
   return x === null ? 0 : x;
 }
@@ -266,6 +275,7 @@ export function formatDial(dial, v, bpm) {
       for (var i = 0; i < dial.options.length; i++) if (dial.options[i].value === v) return dial.options[i].label;
       return String(v);
     case 'tempoMs': return Math.round(delaySeconds(v, bpm) * 1000) + ' ms';
+    case 'offsetMs': return v === 0 ? 'off' : 'right +' + Math.round(delaySeconds((0.125 * v) / 100, bpm) * 1000) + ' ms';
     case 'freeBeats': return v === 0 ? 'off' : 'free ' + +v.toFixed(3) + ' beats · ' + Math.round(delaySeconds(v, bpm) * 1000) + ' ms';
   }
   return String(v);
