@@ -25,7 +25,7 @@ const maxStep = (o, a, b) => { let m = 0; for (let i = a + 1; i < b; i++) m = Ma
 test('defaults are ASTRID: an old (18-value) program and the new defaults render the same samples', () => {
   const x = sine(48000);
   const p = program({ mix: 40, feedback: 60 }), old = p.slice(0, 18);
-  assert.deepEqual(Array.from(p.slice(18)), [100 / 99, 0, 0, 1, 0, 0]);
+  assert.deepEqual(Array.from(p.slice(18)), [100 / 99, 0, 0, 1, 0, 0, 0, 0, 0]);
   assert.ok(identical(run(p, x), run(old, x)));
 });
 

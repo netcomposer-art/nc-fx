@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+**Delay left-right** (Peter, 2026-11-30, mockup approved "Approved - go"): three dials under the Delay's More, engine
+params 24–26 (`DELAY_PINGPONG`, `DELAY_OFFSET`, `DELAY_WIDTH`; `FX_NPARAMS` 27; the delay unit has 13 params).
+- **Ping-pong** (Off / On): the input (both sides summed) goes into the left line and each line feeds the other, so a
+  hit bounces left, right, left at the delay time. Insert and Send.
+- **Offset** (0–100 %): the right side's echoes come later by that share of a 1/32 note at the tempo (glides with the
+  time; readout "right +16 ms").
+- **Width** (0–200 %, 100 = as before): the echoes from centred to extra wide (mid/side on the wet only; the dry sound
+  and the feedback are untouched). Its engine value is the change from 100 % (−1 … +1), so an older program's missing
+  value plays as before.
+- At Off / 0 / 100 % the delay runs its earlier code: older programs and saves render sample for sample
+  (`test/delay-stereo.test.mjs`). `dsp: { div, add }` is a new dial law form (value / div + add).
+
 **Crunch** (2026-11-23, for NYX's break tools: Peter approved the clips, "much better - build it"): an old sampler's
 converter, nc-fx's own, in Add right after Gate (Delay, Reverb, Hall, Ensemble, Gate, Crunch, Flanger, ...). Unit
 code 15; plugin unit codes now start at 16 (`PLUGIN_BASE`; run-time only, never saved).

@@ -117,7 +117,7 @@ test('slots: API shape, limits and notifications', async () => {
   assert.equal(fx.moveEffect('delay-1', 0), false);
   assert.equal(fx.removeEffect('plate-1'), true);
   assert.equal(fx.removeEffect('plate-1'), false);
-  assert.deepEqual(fx.getState(), { v: 2, chain: [{ id: 'delay-1', type: 'delay', bypass: true, dials: { delay_beats: 0.75, feedback: 35, mix: 0, tone: 100, low_cut: 0, mode: 0, send: 100, mod_send: 0, beats_free: 0 } }] });
+  assert.deepEqual(fx.getState(), { v: 2, chain: [{ id: 'delay-1', type: 'delay', bypass: true, dials: { delay_beats: 0.75, feedback: 35, mix: 0, tone: 100, low_cut: 0, mode: 0, send: 100, mod_send: 0, beats_free: 0, pingpong: 0, offset: 0, width: 100 } }] });
   assert.deepEqual(seen.map((x) => x.slice(0, 2)), [['plate-1', 'chain'], ['delay-1', 'chain'], ['plate-1', 'mix'], ['delay-1', 'chain'], ['plate-1', 'chain']]);
   // Acid re-rounds drive_db and says so.
   fx.addEffect('drive');

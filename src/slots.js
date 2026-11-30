@@ -96,7 +96,7 @@ function fromParam(d, p) {
   if (typeof p !== 'number' || !isFinite(p)) return undefined;
   var s = d.dsp;
   if (!s) return p;
-  if (s.div) return Math.round(p * s.div * 1e6) / 1e6; // e.g. 0.35 -> 35 (exactly, not 35.00000000000001)
+  if (s.div) return Math.round((s.add ? p - s.add : p) * s.div * 1e6) / 1e6; // e.g. 0.35 -> 35 (exactly, not 35.00000000000001)
   var best = d.min, err = Infinity;
   for (var v = d.min; v <= d.max; v++) {
     var x = lawValue(s.law, v), e = x === null ? Infinity : Math.abs(x - p);
