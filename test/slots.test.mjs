@@ -122,7 +122,7 @@ test('over the cap: the first `max` load, the rest are reported (ASTRID keeps it
 test('helpers: newSlot (ASTRID\'s createHack ids), slotName ("Drive 2"), moveSlot (moveHack)', () => {
   const a = newSlot('drive'), b = newSlot('drive', [a]);
   assert.deepEqual([a.id, b.id, slotName(a), slotName(b)], ['drive-1', 'drive-2', 'Drive', 'Drive 2']);
-  assert.deepEqual(a.dials, { ...H.createHack('drive').dials, curve: 0, tone: 100, mod_drive: 0, mod_tone: 0 });
+  assert.deepEqual(a.dials, { ...H.createHack('drive').dials, curve: 0, tone: 100, bias: 0, mod_drive: 0, mod_tone: 0 });
   assert.equal(newSlot('reverb').type, 'plate');
   assert.equal(newSlot('nope'), null);
   const c = [1, 2, 3];

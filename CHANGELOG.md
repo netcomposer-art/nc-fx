@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**Drive Bias** (Peter, 2026-12-10: "add the bias control"): a dial under the Drive's More, 0–100 % (default 0), engine
+param 27 (`DRIVE_BIAS`; `FX_NPARAMS` 28; the drive unit has 9 params). The curve becomes tanh(u + B) − tanh(B) with
+B = bias × 0.6 (antialiased: its antiderivative is logcosh(u + B) − tanh(B)·u), so the drive adds even harmonics, the
+warmer, tube- and tape-like side of saturation; a 10 Hz DC blocker, blended in with the bias, takes out the offset the
+asymmetry makes. Smooth and Acid. At 12 dB of drive: 2nd harmonic −25 dB at 25 %, −19 dB at 50 %, −13 dB at 100 %;
+the level drops 1 dB at most. At 0 the drive runs its earlier code: older programs and saves render sample for sample
+(`test/drive-bias.test.mjs`; astrid-parity and bass-parity unchanged).
+
 **Delay left-right** (Peter, 2026-11-30, mockup approved "Approved - go"): three dials under the Delay's More, engine
 params 24–26 (`DELAY_PINGPONG`, `DELAY_OFFSET`, `DELAY_WIDTH`; `FX_NPARAMS` 27; the delay unit has 13 params).
 - **Ping-pong** (Off / On): the input (both sides summed) goes into the left line and each line feeds the other, so a

@@ -25,7 +25,7 @@ test('the defaults are the delay as it was: an older (24-value) program renders 
   const l = sine(48000, 220), r = sine(48000, 330);
   for (const mode of [0, 1]) {
     const p = program({ mode, mix: 50, feedback: 60, tone: 60, low_cut: 120 });
-    assert.deepEqual(Array.from(p.slice(24)), [0, 0, 0]);
+    assert.deepEqual(Array.from(p.slice(24)), [0, 0, 0, 0]); // + DRIVE_BIAS (27) at 0
     const old = p.slice(0, 24);
     const [aL, aR] = run(p, l, r), [bL, bR] = run(old, l, r);
     assert.ok(identical(aL, bL) && identical(aR, bR), `mode ${mode}`);

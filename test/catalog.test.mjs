@@ -46,7 +46,7 @@ test('every ASTRID dial: label, range, default, options; nc-fx\'s extra dials ar
   }
   assert.deepEqual(CATALOG.filter((e) => !e.own).flatMap((e) => e.dials.filter((d) => d.more).map((d) => `${e.type}.${d.key}`)),
     ['delay.tone', 'delay.low_cut', 'delay.mode', 'delay.send', 'delay.mod_send', 'delay.beats_free', 'delay.pingpong', 'delay.offset', 'delay.width', 'eq.low_hz', 'eq.lm_db', 'eq.lm_hz', 'eq.lm_q', 'eq.hm_db', 'eq.hm_hz', 'eq.hm_q', 'eq.high_hz',
-      'drive.curve', 'drive.tone', 'drive.mod_drive', 'drive.mod_tone']);
+      'drive.curve', 'drive.tone', 'drive.bias', 'drive.mod_drive', 'drive.mod_tone']);
 });
 
 test('every readout, at every dial value and several tempos, is ASTRID\'s format() exactly', () => {
