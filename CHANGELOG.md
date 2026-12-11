@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+**Drive Bias: no crackle while it moves** (Peter, 2026-12-11: "moving the bias adjuster results in a lot of noisy
+crackling"). Smooth's antialiasing divides F(u) − F(u_prev) by u − u_prev; F_prev had been worked out with the previous
+sample's bias, so a moving bias (and the tail of its 20 ms smoothing) left a mismatch that tiny input steps near the
+peaks blew up into spikes. While the bias changes, F_prev is now worked out again with the current bias (state slot 32).
+A still bias, bias 0 and Acid render as before. `test/drive-bias.test.mjs` sweeps the bias under a 110 Hz tone: the
+largest sample-to-sample step was 0.586, now under 0.1.
+
 **Drive Bias** (Peter, 2026-12-10: "add the bias control"): a dial under the Drive's More, 0–100 % (default 0), engine
 param 27 (`DRIVE_BIAS`; `FX_NPARAMS` 28; the drive unit has 9 params). The curve becomes tanh(u + B) − tanh(B) with
 B = bias × 0.6 (antialiased: its antiderivative is logcosh(u + B) − tanh(B)·u), so the drive adds even harmonics, the
