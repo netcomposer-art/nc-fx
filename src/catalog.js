@@ -170,6 +170,9 @@ export var CATALOG = [
     // Added for Bass; the defaults are ASTRID's sound, so old states are unchanged.
     d('curve', 'Curve', 0, 1, 0, 4, { fmt: 'option' }, { step: null, options: opts([[0, 'Smooth'], [1, 'Acid']]), more: true }),
     d('tone', 'Tone', 0, 100, 100, 5, { fmt: 'hz', law: L.driveTone, offAt: 100 }, { dsp: { div: 99 }, more: true }),
+    // Bias (Peter, 2026-12-10): an asymmetric curve, so the drive adds even harmonics, the warmer side of saturation.
+    // 0 is the curve as before.
+    d('bias', 'Bias', 0, 100, 0, 8, PCT, { dsp: C100, unit: '%', more: true }),
     d('mod_drive', 'Accent → drive', -100, 100, 0, 6, SPCT, { dsp: C100, unit: '%', more: true }),
     d('mod_tone', 'Accent → tone', -100, 100, 0, 7, SPCT, { dsp: C100, unit: '%', more: true })] },
   { type: 'compressor', label: 'Compressor', dials: [

@@ -50,7 +50,7 @@ var PLATE_IG = [0.75, 0.75, 0.625, 0.625];
 export var UNIT = { drive: 0, delay: 1, plate: 2, eq: 3, compressor: 4, width: 5, flanger: 6, chorus: 7, phaser: 8, lowpass: 9, highpass: 10, bandpass: 11, hall: 12, ensemble: 13, gate: 14, crunch: 15 };
 export var UNIT_TYPES = ['drive', 'delay', 'plate', 'eq', 'compressor', 'width', 'flanger', 'chorus', 'phaser', 'lowpass', 'highpass', 'bandpass', 'hall', 'ensemble', 'gate', 'crunch'];
 /** Params per unit (k = 0 is the on flag). */
-export var UNIT_NPARAMS = [8, 13, 6, 14, 6, 3, 5, 5, 6, 2, 3, 4, 9, 7, 16, 4];
+export var UNIT_NPARAMS = [9, 13, 6, 14, 6, 3, 5, 5, 6, 2, 3, 4, 9, 7, 16, 4];
 
 /** ctl() ops. Results are small integers (1 = true), never doubles. */
 export var OP_NONE = 0, OP_CLEAR = 1, OP_FADE_BEGIN = 2, OP_FADE_WORK = 3, OP_FADE_DONE = 4, OP_FADE_IDLE = 5,
@@ -106,8 +106,11 @@ export function unitDrive(E) {
   // 0 u0, 1 u1, 2 f0, 3 f1, 4 driveS, 5 driveT, 6 outS, 7 outT, 8 mixS, 9 mixT, 10 on, 11 onT,
   // 12 curve (0 Smooth, 1 Acid), 13 toneT (> 1 = off), 14 lpL, 15 lpR, 16 tone LP coefficient, 17 amount mod depth
   // this block (0 = off), 18 tone mod depth this block, 19 Acid amount for 20 (the driveS it was computed from),
-  // 21 tanh(k) for 19, 22 toneS (block-rate smoothed), 23 the tone mod sample in use, 24 amount depth dial, 25 tone depth dial
-  var DR = new Float64Array(26);
+  // 21 tanh(k) for 19, 22 toneS (block-rate smoothed), 23 the tone mod sample in use, 24 amount depth dial, 25 tone depth dial,
+  // 26 biasS, 27 biasT (0..1; Peter 2026-12-10: an asymmetric curve, even harmonics), 28 dc x1L, 29 dc x1R, 30 dc y1L, 31 dc y1R
+  var DR = new Float64Array(32);
+  // Bias: the curve is tanh(u + B) - tanh(B), B = bias * BIAS_MAX; a 10 Hz DC blocker takes out what the asymmetry adds.
+  var BIAS_MAX = 0.6, dcR = 1 - (TWOPI * 10) / sr;
   DR[8] = 1; DR[9] = 1; DR[13] = 100 / 99; DR[22] = 1; DR[20] = -1;
   var modBuf = null; // this block's CV while a depth is set (E.mod: the CV, or silence when there is none)
   toneCoef(); // the coefficient for tone 1.0, so a tone switched on between grid frames starts from a real filter
@@ -131,6 +134,7 @@ export function unitDrive(E) {
       case 5: if (!(E.V[1] = 0, E.V[2] = 2, take(E))) return false; x = E.V[0]; DR[13] = x; if (snap) { DR[22] = x > 1 ? 1 : x; toneCoef(); } return true;
       case 6: if (!(E.V[1] = -1, E.V[2] = 1, take(E))) return false; DR[24] = E.V[0]; return true;
       case 7: if (!(E.V[1] = -1, E.V[2] = 1, take(E))) return false; DR[25] = E.V[0]; return true;
+      case 8: if (!(E.V[1] = 0, E.V[2] = 1, take(E))) return false; x = E.V[0]; DR[27] = x; if (snap) DR[26] = x; return true;
     }
     return false;
   }
@@ -139,7 +143,7 @@ export function unitDrive(E) {
   function ctl(op, j) {
     switch (op) {
       case 12: DR.set(DR0); return 1;
-      case 1: DR[0] = 0; DR[1] = 0; DR[2] = 0; DR[3] = 0; DR[14] = 0; DR[15] = 0; return 1; // clear
+      case 1: DR[0] = 0; DR[1] = 0; DR[2] = 0; DR[3] = 0; DR[14] = 0; DR[15] = 0; DR[28] = 0; DR[29] = 0; DR[30] = 0; DR[31] = 0; return 1; // clear
       case 7: DR[17] = DR[24]; DR[18] = DR[25]; modBuf = E.mod; return 1; // block start: depths and CV in use
       case 8: return DR[24] !== 0 || DR[25] !== 0 ? 1 : 0; // mod on
       case 9: return DR[13] <= 1 || DR[18] !== 0 ? 1 : 0; // grid on (tone in use)
@@ -151,10 +155,26 @@ export function unitDrive(E) {
         DR[23] = c;
         toneCoef();
         return 1;
-      case 11: settle(DR, 4); settle(DR, 6); settle(DR, 8); settle(DR, 10); return 1;
+      case 11: settle(DR, 4); settle(DR, 6); settle(DR, 8); settle(DR, 10); settle(DR, 26); return 1;
       case 5: return 1; // fade-clear idle: no tail here
     }
     return op === 3 ? j : 0; // fade work: nothing to clear, the budget passes on
+  }
+  /** The biased curve for one channel, antialiased: state u at DR[iu], antiderivative at DR[iF]. */
+  function shapeB(u, B, tb, iu, iF) {
+    var v = u + B, ab = v < 0 ? -v : v;
+    var F = ab + Math.log(1 + Math.exp(-2 * ab)) - 0.6931471805599453 - tb * u;
+    var d = u - DR[iu];
+    var a = d > 1e-5 || d < -1e-5 ? (F - DR[iF]) / d : Math.tanh(0.5 * (u + DR[iu]) + B) - tb;
+    DR[iu] = u; DR[iF] = F;
+    return a;
+  }
+  /** A 10 Hz one-pole DC blocker (x1 at DR[ix], y1 at DR[iy]), blended in by w (0..1). */
+  function dcBlock(x, ix, iy, w) {
+    var y = x - DR[ix] + dcR * DR[iy];
+    if (y > -1e-15 && y < 1e-15) y = 0; // no denormals in the state
+    DR[ix] = x; DR[iy] = y;
+    return w === 1 ? y : x + (y - x) * w;
   }
   function step(i) {
     var xL = IO[0], xR = IO[1];
@@ -169,6 +189,12 @@ export function unitDrive(E) {
     if (Math.abs(DR[5] - DR[4]) < 1e-5) DR[4] = DR[5];
     if (Math.abs(DR[7] - DR[6]) < 1e-5) DR[6] = DR[7];
     if (Math.abs(DR[9] - DR[8]) < 1e-6) DR[8] = DR[9];
+    if (DR[27] !== DR[26]) { DR[26] += (DR[27] - DR[26]) * k; if (Math.abs(DR[27] - DR[26]) < 1e-6) DR[26] = DR[27]; }
+    var B = DR[26] * BIAS_MAX; // 0: the curve as it always was (none of the bias code below runs)
+    // the DC blocker runs while there is bias, blended in with it (full from 5% bias), so bias back to 0 fades it out
+    // without a step; at 0 its state clears and the original curve below runs
+    var dcOn = B !== 0, dcW = B >= BIAS_MAX * 0.05 ? 1 : B / (BIAS_MAX * 0.05);
+    if (!dcOn && (DR[28] !== 0 || DR[30] !== 0)) { DR[28] = 0; DR[29] = 0; DR[30] = 0; DR[31] = 0; }
     var trim = DR[6] === 0 ? 1 : Math.pow(10, DR[6] / 20);
     var lpOn = DR[13] <= 1 || DR[18] !== 0; // tone LP in use (a tone below 100, or the tone mod on)
     var m, sL, sR;
@@ -190,8 +216,14 @@ export function unitDrive(E) {
         am = am < 0 ? 0 : am > 1 ? 1 : am;
         kk = 1 + am * 9; tk = DR[21];
       }
-      sL = (Math.tanh(xL * kk) / tk) * 0.9;
-      sR = xR === xL ? sL : (Math.tanh(xR * kk) / tk) * 0.9;
+      if (dcOn) {
+        var tbA = Math.tanh(B);
+        sL = dcBlock((Math.tanh(xL * kk + B) - tbA) / tk * 0.9, 28, 30, dcW);
+        sR = dcBlock((Math.tanh(xR * kk + B) - tbA) / tk * 0.9, 29, 31, dcW);
+      } else {
+        sL = (Math.tanh(xL * kk) / tk) * 0.9;
+        sR = xR === xL ? sL : (Math.tanh(xR * kk) / tk) * 0.9;
+      }
       if (lpOn) {
         var ca = DR[16], lL = DR[14], lR = DR[15];
         lL += (sL - lL) * ca;
@@ -220,6 +252,23 @@ export function unitDrive(E) {
       }
       var g = Math.pow(10, db / 20) - 1;
       var comp = 0.25 / Math.tanh(0.25 * g) / g;
+      if (dcOn) {
+        // Bias: tanh(u + B) - tanh(B), antialiased like the rest (its antiderivative: logcosh(u + B) - tanh(B) u),
+        // then the DC blocker; tone and mix as below.
+        var tb = Math.tanh(B);
+        var wL = g * comp * shapeB(g * xL, B, tb, 0, 2), wR = g * comp * shapeB(g * xR, B, tb, 1, 3);
+        wL = dcBlock(wL, 28, 30, dcW); wR = dcBlock(wR, 29, 31, dcW);
+        m = DR[8];
+        if (lpOn) {
+          var cb = DR[16];
+          wL = DR[14] + (wL - DR[14]) * cb; wR = DR[15] + (wR - DR[15]) * cb;
+          if (wL > -LP_FLUSH && wL < LP_FLUSH) wL = 0;
+          if (wR > -LP_FLUSH && wR < LP_FLUSH) wR = 0;
+          DR[14] = wL; DR[15] = wR;
+        }
+        oL = trim * ((1 - m) * xL + m * wL);
+        oR = trim * ((1 - m) * xR + m * wR);
+      } else {
       var u = g * xL, ab = u < 0 ? -u : u, f = ab + Math.log(1 + Math.exp(-2 * ab)) - 0.6931471805599453, d = u - DR[0];
       var a = (d > 1e-5 || d < -1e-5) ? (f - DR[2]) / d : Math.tanh(0.5 * (u + DR[0]));
       DR[0] = u; DR[2] = f;
@@ -237,6 +286,7 @@ export function unitDrive(E) {
       } else {
         oL = trim * ((1 - m) * xL + m * g * comp * a);
         oR = trim * ((1 - m) * xR + m * g * comp * c);
+      }
       }
     }
     if (b >= 0.999) { IO[0] = oL; IO[1] = oR; return; }

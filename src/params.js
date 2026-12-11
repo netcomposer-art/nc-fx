@@ -134,10 +134,10 @@ export function sanitize(raw) { return migrate(raw).state; }
 export function cloneState(s) { return JSON.parse(JSON.stringify(s)); }
 
 /** Engine parameter count (dsp.js FX_NPARAMS; repeated so the main thread never loads the engine). */
-export var NPARAMS = 27;
+export var NPARAMS = 28;
 /** Which engine index each dial drives (dsp.js FX_PARAM; a test keeps the two in step). */
 export var PARAM_INDEX = {
-  drive: { bypass: 0, drive_db: 1, output_db: 2, mix: 3, curve: 14, tone: 15, mod_drive: 16, mod_tone: 17 },
+  drive: { bypass: 0, drive_db: 1, output_db: 2, mix: 3, curve: 14, tone: 15, mod_drive: 16, mod_tone: 17, bias: 27 },
   delay: { bypass: 4, delay_beats: 5, feedback: 6, mix: 7, tone: 18, low_cut: 19, mode: 20, send: 21, mod_send: 22, beats_free: 23, pingpong: 24, offset: 25, width: 26 },
   plate: { bypass: 8, predelay: 9, size: 10, decay: 11, damping: 12, mix: 13 }
 };
