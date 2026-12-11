@@ -237,7 +237,7 @@ async function main() {
     check('slots panel: the switch bypasses; the card dims by data-nc-dim', fx.getParam('drive-1', 'bypass') === true && sw.getAttribute('aria-checked') === 'false' && card.dataset.ncDim === 'true');
     const more = card.querySelector('details.nc-ui-more');
     check('slots panel: nc-fx\'s own dials sit under "More"', more && more.querySelector('summary').textContent === 'More'
-      && [...more.querySelectorAll('.nc-field')].map((f) => f.querySelector('.nc-label').textContent).join() === 'Curve,Tone,Accent → drive,Accent → tone');
+      && [...more.querySelectorAll('.nc-field')].map((f) => f.querySelector('.nc-label').textContent).join() === 'Curve,Tone,Bias,Accent → drive,Accent → tone');
     const sl = card.querySelector('.nc-field[data-nc-slider] .nc-range');
     check('slots panel: slider fields are the kit\'s (label, range, readout, aria-valuetext)', sl && sl.closest('.nc-field').querySelector('.nc-label') && sl.getAttribute('aria-valuetext') === 'clean');
     check('slots panel: EQ shows its note (five bands: how to use the graph)', q('[data-testid="nc-fx-eq-1"] .nc-note').textContent === 'Drag a dot: up and down for gain, sideways for frequency, the wheel for Q.');
