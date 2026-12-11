@@ -108,7 +108,7 @@ export function unitDrive(E) {
   // this block (0 = off), 18 tone mod depth this block, 19 Acid amount for 20 (the driveS it was computed from),
   // 21 tanh(k) for 19, 22 toneS (block-rate smoothed), 23 the tone mod sample in use, 24 amount depth dial, 25 tone depth dial,
   // 26 biasS, 27 biasT (0..1; Peter 2026-12-10: an asymmetric curve, even harmonics), 28 dc x1L, 29 dc x1R, 30 dc y1L, 31 dc y1R
-  var DR = new Float64Array(32);
+  var DR = new Float64Array(33); // 32: the bias the antialiasing state DR[2], DR[3] was worked out with
   // Bias: the curve is tanh(u + B) - tanh(B), B = bias * BIAS_MAX; a 10 Hz DC blocker takes out what the asymmetry adds.
   var BIAS_MAX = 0.6, dcR = 1 - (TWOPI * 10) / sr;
   DR[8] = 1; DR[9] = 1; DR[13] = 100 / 99; DR[22] = 1; DR[20] = -1;
@@ -130,7 +130,7 @@ export function unitDrive(E) {
       case 1: if (!(E.V[1] = 0, E.V[2] = 24, take(E))) return false; x = E.V[0]; DR[5] = x; if (snap) DR[4] = x; return true;
       case 2: if (!(E.V[1] = -12, E.V[2] = 12, take(E))) return false; x = E.V[0]; DR[7] = x; if (snap) DR[6] = x; return true;
       case 3: if (!(E.V[1] = 0, E.V[2] = 1, take(E))) return false; x = E.V[0]; DR[9] = x; if (snap) DR[8] = x; return true;
-      case 4: if (!(E.V[1] = 0, E.V[2] = 1, take(E))) return false; x = E.V[0] >= 0.5 ? 1 : 0; E.V[0] = x; if (x !== DR[12]) { DR[0] = 0; DR[1] = 0; DR[2] = 0; DR[3] = 0; } DR[12] = x; return true;
+      case 4: if (!(E.V[1] = 0, E.V[2] = 1, take(E))) return false; x = E.V[0] >= 0.5 ? 1 : 0; E.V[0] = x; if (x !== DR[12]) { DR[0] = 0; DR[1] = 0; DR[2] = 0; DR[3] = 0; DR[32] = 0; } DR[12] = x; return true;
       case 5: if (!(E.V[1] = 0, E.V[2] = 2, take(E))) return false; x = E.V[0]; DR[13] = x; if (snap) { DR[22] = x > 1 ? 1 : x; toneCoef(); } return true;
       case 6: if (!(E.V[1] = -1, E.V[2] = 1, take(E))) return false; DR[24] = E.V[0]; return true;
       case 7: if (!(E.V[1] = -1, E.V[2] = 1, take(E))) return false; DR[25] = E.V[0]; return true;
@@ -143,7 +143,7 @@ export function unitDrive(E) {
   function ctl(op, j) {
     switch (op) {
       case 12: DR.set(DR0); return 1;
-      case 1: DR[0] = 0; DR[1] = 0; DR[2] = 0; DR[3] = 0; DR[14] = 0; DR[15] = 0; DR[28] = 0; DR[29] = 0; DR[30] = 0; DR[31] = 0; return 1; // clear
+      case 1: DR[0] = 0; DR[1] = 0; DR[2] = 0; DR[3] = 0; DR[32] = 0; DR[14] = 0; DR[15] = 0; DR[28] = 0; DR[29] = 0; DR[30] = 0; DR[31] = 0; return 1; // clear
       case 7: DR[17] = DR[24]; DR[18] = DR[25]; modBuf = E.mod; return 1; // block start: depths and CV in use
       case 8: return DR[24] !== 0 || DR[25] !== 0 ? 1 : 0; // mod on
       case 9: return DR[13] <= 1 || DR[18] !== 0 ? 1 : 0; // grid on (tone in use)
@@ -161,9 +161,13 @@ export function unitDrive(E) {
     return op === 3 ? j : 0; // fade work: nothing to clear, the budget passes on
   }
   /** The biased curve for one channel, antialiased: state u at DR[iu], antiderivative at DR[iF]. */
-  function shapeB(u, B, tb, iu, iF) {
+  /** The biased curve's antiderivative: logcosh(u + B) - tanh(B) u. */
+  function fB(u, B, tb) {
     var v = u + B, ab = v < 0 ? -v : v;
-    var F = ab + Math.log(1 + Math.exp(-2 * ab)) - 0.6931471805599453 - tb * u;
+    return ab + Math.log(1 + Math.exp(-2 * ab)) - 0.6931471805599453 - tb * u;
+  }
+  function shapeB(u, B, tb, iu, iF) {
+    var F = fB(u, B, tb);
     var d = u - DR[iu];
     var a = d > 1e-5 || d < -1e-5 ? (F - DR[iF]) / d : Math.tanh(0.5 * (u + DR[iu]) + B) - tb;
     DR[iu] = u; DR[iF] = F;
@@ -238,7 +242,7 @@ export function unitDrive(E) {
       oL = Math.fround(trim * (xL + (sL - xL) * m));
       oR = Math.fround(trim * (xR + (sR - xR) * m));
     } else if (DR[4] === 0 && DR[17] === 0) {
-      DR[0] = 0; DR[1] = 0; DR[2] = 0; DR[3] = 0;
+      DR[0] = 0; DR[1] = 0; DR[2] = 0; DR[3] = 0; DR[32] = 0;
       oL = xL * trim; oR = xR * trim;
     } else {
       var db = DR[4];
@@ -256,6 +260,10 @@ export function unitDrive(E) {
         // Bias: tanh(u + B) - tanh(B), antialiased like the rest (its antiderivative: logcosh(u + B) - tanh(B) u),
         // then the DC blocker; tone and mix as below.
         var tb = Math.tanh(B);
+        // The antialiasing divides F(u) - F(u_prev) by u - u_prev, so both must use this sample's bias: while the bias
+        // moves (or right after the unbiased curve), the previous sample's F is worked out again with it. Without
+        // this the mismatch is divided by tiny input steps near the peaks: loud crackle (Peter, 2026-12-11).
+        if (B !== DR[32]) { DR[2] = fB(DR[0], B, tb); DR[3] = fB(DR[1], B, tb); DR[32] = B; }
         var wL = g * comp * shapeB(g * xL, B, tb, 0, 2), wR = g * comp * shapeB(g * xR, B, tb, 1, 3);
         wL = dcBlock(wL, 28, 30, dcW); wR = dcBlock(wR, 29, 31, dcW);
         m = DR[8];
@@ -271,7 +279,7 @@ export function unitDrive(E) {
       } else {
       var u = g * xL, ab = u < 0 ? -u : u, f = ab + Math.log(1 + Math.exp(-2 * ab)) - 0.6931471805599453, d = u - DR[0];
       var a = (d > 1e-5 || d < -1e-5) ? (f - DR[2]) / d : Math.tanh(0.5 * (u + DR[0]));
-      DR[0] = u; DR[2] = f;
+      DR[0] = u; DR[2] = f; DR[32] = 0;
       u = g * xR; ab = u < 0 ? -u : u; f = ab + Math.log(1 + Math.exp(-2 * ab)) - 0.6931471805599453; d = u - DR[1];
       var c = (d > 1e-5 || d < -1e-5) ? (f - DR[3]) / d : Math.tanh(0.5 * (u + DR[1]));
       DR[1] = u; DR[3] = f;

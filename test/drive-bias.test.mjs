@@ -93,3 +93,26 @@ test('slot chain (the Mix, NYX): the bias dial reaches the drive', async () => {
   assert.ok(harm(flat, 2) < harm(flat, 1) * 1e-4, 'bias 0: no 2nd harmonic');
   assert.ok(harm(warm, 2) > harm(warm, 1) * 0.02, `bias 60: a 2nd harmonic (${(harm(warm, 2) / harm(warm, 1)).toFixed(3)})`);
 });
+
+// Peter, 2026-12-11: "moving the bias adjuster results in a lot of noisy crackling". The antialiasing state must use
+// the bias of the sample it divides with; a moving bias must render as smoothly as a still one.
+test('Smooth: moving the bias does not crackle (no output spikes while it sweeps)', () => {
+  const fx = createFxDsp(SR, { limiter: 'off' });
+  fx.load(compile(state({ drive_db: 18, bias: 0 })), 0, true);
+  const L = new Float32Array(128), R = new Float32Array(128);
+  let peak = 0, prev = 0, jump = 0;
+  for (let f = 0, n = 0; f < SR; f += 128, n++) {
+    // a hand on the slider: a new value every block, 0 -> 100 -> 0
+    const b = f < SR / 2 ? (200 * f) / SR : 200 - (200 * f) / SR;
+    fx.load(compile(state({ drive_db: 18, bias: Math.round(b) })), f, false);
+    for (let i = 0; i < 128; i++) L[i] = R[i] = Math.sin((2 * Math.PI * 110 * (f + i)) / SR) * 0.5;
+    fx.process(L, R, L, R, 128, f);
+    for (let i = 0; i < 128; i++) {
+      peak = Math.max(peak, Math.abs(L[i]));
+      if (f + i > 0) jump = Math.max(jump, Math.abs(L[i] - prev));
+      prev = L[i];
+    }
+  }
+  assert.ok(peak < 1.5, `peak ${peak.toFixed(3)}`);
+  assert.ok(jump < 0.1, `largest sample-to-sample step ${jump.toFixed(3)} (a 110 Hz drive moves < 0.1)`);
+});
